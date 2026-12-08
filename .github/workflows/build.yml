@@ -45,7 +45,22 @@ jobs:
       - name: Compilar Plugin SDK (SA)
         shell: pwsh
         run: |
-          msbuild plugin-sdk/plugin_sa/plugin_sa.vcxproj /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /m
+          $pm = Get-ChildItem plugin-sdk/tools -Recurse -Filter premake5.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($pm) { $pmPath = $pm.FullName } else { $pmPath = (Resolve-Path cm/tools/premake5.exe).Path }
+          Write-Host "Usando premake: $pmPath"
+          Push-Location plugin-sdk
+          & $pmPath vs2022 --file=tools/premake/premake5.lua
+          if ($LASTEXITCODE -ne 0) { throw "premake del Plugin SDK fallo" }
+          Pop-Location
+          Get-ChildItem plugin-sdk -Depth 1 | ForEach-Object { Write-Host $_.Name }
+          $proj = Get-ChildItem plugin-sdk -Recurse -File -Filter plugin_sa.vcxproj | Select-Object -First 1
+          if (-not $proj) { throw "No encontre plugin_sa.vcxproj" }
+          Write-Host "Proyecto: $($proj.FullName)"
+          $txt = Get-Content $proj.FullName -Raw
+          $txt = $txt -replace 'MultiThreadedDLL','MultiThreaded' -replace 'MultiThreadedDebugDLL','MultiThreadedDebug'
+          Set-Content $proj.FullName $txt
+          msbuild $proj.FullName /p:Configuration=Release /m
+          if ($LASTEXITCODE -ne 0) { throw "msbuild del Plugin SDK fallo" }
           Get-ChildItem plugin-sdk/output/lib
 
       - name: Generar proyecto de Visual Studio
