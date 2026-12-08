@@ -48,6 +48,20 @@ jobs:
           $f | Where-Object { $_.Name -like "player.*" } | Copy-Item -Destination cm/src/pages -Force
           $f | Where-Object { $_.Name -like "customskins_sa.*" } | Copy-Item -Destination cm/src/custom -Force
 
+      - name: Arreglar log.h para el MSVC nuevo
+        shell: pwsh
+        run: |
+          $p = "cm/src/utils/log.h"
+          $t = Get-Content $p -Raw
+          $n = [regex]::Replace($t, 'std::make_format_args\(\s*std::(?:forward<[^>]*>|move)\((\w+)\)\s*\.\.\.\s*\)', 'std::make_format_args(${1}...)')
+          if ($n -eq $t) {
+            Write-Host "No se encontro el patron, estas son las lineas de log.h:"
+            Get-Content $p | Select-Object -First 70 | ForEach-Object { Write-Host $_ }
+            throw "No pude parchear log.h"
+          }
+          Set-Content $p $n -NoNewline
+          Write-Host "log.h parcheado"
+
       - name: Preparar MSBuild
         uses: microsoft/setup-msbuild@v2
 
