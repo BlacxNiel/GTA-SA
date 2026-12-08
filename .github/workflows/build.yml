@@ -108,8 +108,9 @@ jobs:
         run: |
           function Cambiar($file, $pattern, $new) {
             $t = Get-Content $file -Raw
-            if (-not [regex]::IsMatch($t, $pattern)) { throw "No encontre el patron en $file : $pattern" }
-            $n = [regex]::Replace($t, $pattern, $new, [System.Text.RegularExpressions.RegexOptions]::Singleline)
+            $opt = [System.Text.RegularExpressions.RegexOptions]::Singleline
+            if (-not [regex]::IsMatch($t, $pattern, $opt)) { throw "No encontre el patron en $file : $pattern" }
+            $n = [regex]::Replace($t, $pattern, $new, $opt)
             Set-Content $file $n -NoNewline
             Write-Host "Parcheado $file"
           }
