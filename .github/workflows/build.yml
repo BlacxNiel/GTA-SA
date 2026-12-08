@@ -29,6 +29,15 @@ jobs:
         with:
           repository: DK22Pac/plugin-sdk
           path: plugin-sdk
+          fetch-depth: 0
+
+      - name: Usar la version del Plugin SDK de enero 2023
+        shell: pwsh
+        run: |
+          $sha = git -C plugin-sdk rev-list -n 1 --before="2023-01-09" HEAD
+          Write-Host "Plugin SDK commit: $sha"
+          git -C plugin-sdk checkout $sha
+          Get-ChildItem plugin-sdk -Depth 1 | ForEach-Object { Write-Host $_.Name }
 
       - name: Aplicar mis cambios sobre el codigo original
         shell: pwsh
@@ -45,23 +54,29 @@ jobs:
       - name: Compilar Plugin SDK (SA)
         shell: pwsh
         run: |
-          $pm = Get-ChildItem plugin-sdk/tools -Recurse -Filter premake5.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($pm) { $pmPath = $pm.FullName } else { $pmPath = (Resolve-Path cm/tools/premake5.exe).Path }
-          Write-Host "Usando premake: $pmPath"
-          Push-Location plugin-sdk
-          & $pmPath vs2022 --file=tools/premake/premake5.lua
-          if ($LASTEXITCODE -ne 0) { throw "premake del Plugin SDK fallo" }
-          Pop-Location
-          Get-ChildItem plugin-sdk -Depth 1 | ForEach-Object { Write-Host $_.Name }
           $proj = Get-ChildItem plugin-sdk -Recurse -File -Filter plugin_sa.vcxproj | Select-Object -First 1
+          if (-not $proj) {
+            Write-Host "No hay proyecto listo, lo genero con premake"
+            $pm = Get-ChildItem plugin-sdk/tools -Recurse -Filter premake5.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pm) { $pmPath = $pm.FullName } else { $pmPath = (Resolve-Path cm/tools/premake5.exe).Path }
+            Write-Host "Usando premake: $pmPath"
+            Push-Location plugin-sdk
+            & $pmPath vs2022 --file=tools/premake/premake5.lua
+            if ($LASTEXITCODE -ne 0) { throw "premake del Plugin SDK fallo" }
+            Pop-Location
+            $proj = Get-ChildItem plugin-sdk -Recurse -File -Filter plugin_sa.vcxproj | Select-Object -First 1
+          }
           if (-not $proj) { throw "No encontre plugin_sa.vcxproj" }
           Write-Host "Proyecto: $($proj.FullName)"
           $txt = Get-Content $proj.FullName -Raw
           $txt = $txt -replace 'MultiThreadedDLL','MultiThreaded' -replace 'MultiThreadedDebugDLL','MultiThreadedDebug'
           Set-Content $proj.FullName $txt
-          msbuild $proj.FullName /p:Configuration=Release /m
+          msbuild $proj.FullName /p:Configuration=Release /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m
           if ($LASTEXITCODE -ne 0) { throw "msbuild del Plugin SDK fallo" }
           Get-ChildItem plugin-sdk/output/lib
+          if (-not (Test-Path plugin-sdk/output/lib/plugin.lib) -and (Test-Path plugin-sdk/output/lib/plugin_sa.lib)) {
+            Copy-Item plugin-sdk/output/lib/plugin_sa.lib plugin-sdk/output/lib/plugin.lib
+          }
 
       - name: Generar proyecto de Visual Studio
         shell: pwsh
