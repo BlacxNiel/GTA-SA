@@ -1,0 +1,60 @@
+name: Compilar CheatMenuSA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-2022
+    env:
+      PLUGIN_SDK_DIR: ${{ github.workspace }}/plugin-sdk
+
+    steps:
+      - name: Descargar mis cambios
+        uses: actions/checkout@v4
+        with:
+          path: mine
+
+      - name: Descargar Cheat Menu 3.52 original
+        uses: actions/checkout@v4
+        with:
+          repository: user-grinch/Cheat-Menu
+          ref: 2b36f3656e23bae6f90f4eaf09fbd0a8185ea471
+          path: cm
+
+      - name: Descargar Plugin SDK
+        uses: actions/checkout@v4
+        with:
+          repository: DK22Pac/plugin-sdk
+          path: plugin-sdk
+
+      - name: Aplicar mis cambios sobre el codigo original
+        shell: pwsh
+        run: Copy-Item -Path mine/src/* -Destination cm/src -Recurse -Force
+
+      - name: Preparar MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Compilar Plugin SDK (SA)
+        shell: pwsh
+        run: |
+          msbuild plugin-sdk/plugin_sa/plugin_sa.vcxproj /p:Configuration=Release /p:Platform=Win32 /p:PlatformToolset=v143 /m
+          Get-ChildItem plugin-sdk/output/lib
+
+      - name: Generar proyecto de Visual Studio
+        shell: pwsh
+        working-directory: cm/tools
+        run: ./premake5.exe vs2022
+
+      - name: Compilar CheatMenuSA
+        shell: pwsh
+        working-directory: cm/build
+        run: msbuild CheatMenu.sln /property:Configuration=Release /property:Platform=Win32 /t:CheatMenuSA /m
+
+      - name: Guardar el .asi
+        uses: actions/upload-artifact@v4
+        with:
+          name: CheatMenuSA-asi
+          path: cm/build/bin/CheatMenuSA.asi
