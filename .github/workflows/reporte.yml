@@ -1,0 +1,36 @@
+name: Reporte para embeber recursos
+
+on:
+  workflow_dispatch:
+
+jobs:
+  reporte:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generar reporte
+        shell: bash
+        run: |
+          {
+            echo "===== ESTRUCTURA resource (con tamanos) ====="
+            find resource -type f -exec ls -l {} \; | awk '{print $5, $9}' | sort -k2 | head -300
+            echo
+            echo "===== TAMANO TOTAL resource ====="
+            du -sh resource
+            echo
+            echo "===== ESTRUCTURA src (archivos) ====="
+            find src include -type f | sort | head -400
+            echo
+            echo "===== DONDE SE CARGAN ARCHIVOS ====="
+            grep -rnE "fopen|ifstream|std::ifstream|toml::parse|parse_file|json::parse|LoadFromFile|AddFontFromFileTTF|AddFontFromMemory|GetModuleFileName|PLUGIN_PATH|GAME_PATH|CheatMenu[A-Z]*[/\\\\]|locale|\.toml|\.json|\.png|\.jpg|\.ttf|\.txd" src include --include=*.cpp --include=*.h --include=*.hpp | head -400
+            echo
+            echo "===== premake5.lua ====="
+            cat tools/premake5.lua 2>/dev/null || find . -name "premake5.lua" -exec sh -c 'echo "--- $1"; cat "$1"' _ {} \;
+          } > reporte.txt 2>&1
+          wc -c reporte.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reporte
+          path: reporte.txt
