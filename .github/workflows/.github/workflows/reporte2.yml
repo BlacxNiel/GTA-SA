@@ -1,0 +1,33 @@
+name: Reporte 2 (rpc, nombre, creditos)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  reporte:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generar reporte
+        shell: bash
+        run: |
+          {
+            for f in src/defines.h src/utils/rpc.h src/utils/rpc.cpp src/utils/locale.h src/utils/locale.cpp src/cheatmenu.cpp src/dllmain.cpp src/pages/menu.cpp src/pages/welcome.cpp src/pages/update.cpp src/utils/updater.cpp; do
+              echo
+              echo "################ $f ################"
+              cat "$f" 2>/dev/null || echo "(no existe)"
+            done
+            echo
+            echo "################ COINCIDENCIAS EN TEXTO ################"
+            grep -rnIiE "rpc|discord|Cheat Menu|Cheat-Menu|grinch|credit|donate|patreon|ko-fi|about" src resource/common/locale/Spanish.toml | head -500
+            echo
+            echo "################ TEXTOS CON CheatMenu ################"
+            grep -rnI '"[^"]*CheatMenu[^"]*"' src | head -200
+          } > reporte2.txt 2>&1
+          wc -c reporte2.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reporte2
+          path: reporte2.txt
