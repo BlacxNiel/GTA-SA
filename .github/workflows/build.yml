@@ -728,7 +728,16 @@ jobs:
           }
 
           # Que la casilla "correr en todas partes" muestre el estado real
-          Cambiar "cm/src/pages/player.cpp" 'static bool sprintInt = false;' 'bool sprintInt = patch::Get<unsigned char>(0x688610) == 0x90;'
+          # (opcional: si tu player.cpp es distinto, se salta sin fallar)
+          $p = "cm/src/pages/player.cpp"
+          $t = Get-Content $p -Raw
+          $pat = 'static\s+bool\s+sprintInt\b[^;]*;'
+          if ([regex]::IsMatch($t, $pat)) {
+            Set-Content $p ([regex]::Replace($t, $pat, 'bool sprintInt = patch::Get<unsigned char>(0x688610) == 0x90;')) -NoNewline
+            Write-Host "Casilla de correr en todas partes parcheada"
+          } else {
+            Write-Host "Aviso: tu player.cpp no tiene sprintInt, sigo sin ese cambio"
+          }
 
 
       - name: Preparar MSBuild
