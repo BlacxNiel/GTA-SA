@@ -76,6 +76,21 @@ jobs:
           python cm/tools/gen_embedded.py cm
           if ($LASTEXITCODE -ne 0) { throw "gen_embedded.py fallo" }
 
+      - name: Arreglar log.h (make_format_args con rvalues)
+        shell: pwsh
+        run: |
+          $f = "cm/src/utils/log.h"
+          $txt = Get-Content $f -Raw
+          $new = $txt -replace 'std::forward<Args>\(args\)\.\.\.', 'args...'
+          if ($new -eq $txt) {
+            Write-Host "AVISO: no encontre std::forward<Args>(args)... en log.h, revisa la linea 49"
+          } else {
+            Set-Content $f $new -NoNewline
+            Write-Host "log.h parcheado"
+          }
+          Write-Host "---- log.h lineas 40-60 ----"
+          Get-Content $f | Select-Object -Skip 39 -First 21
+
       - name: Generar proyecto de Visual Studio
         shell: pwsh
         working-directory: cm/tools
@@ -84,6 +99,8 @@ jobs:
       - name: Compilar CheatMenuSA
         shell: pwsh
         working-directory: cm/build
+        env:
+          _CL_: /D_SILENCE_CXX23_ALIGNED_STORAGE_DEPRECATION_WARNING
         run: msbuild CheatMenu.sln /property:Configuration=Release /property:Platform=Win32 /t:CheatMenuSA /m
 
       - name: Renombrar el .asi
