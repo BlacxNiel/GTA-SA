@@ -30,7 +30,7 @@ jobs:
           repository: DK22Pac/plugin-sdk
           path: plugin-sdk
 
-           - name: Aplicar mis cambios sobre el codigo original
+      - name: Aplicar mis cambios sobre el codigo original
         shell: pwsh
         run: |
           $f = Get-ChildItem mine -Recurse -File -Include player.cpp,player.h,customskins_sa.cpp,customskins_sa.h
