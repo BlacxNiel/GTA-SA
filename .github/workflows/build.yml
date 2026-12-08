@@ -1,63 +1,97 @@
-name: Importar codigo fuente real
+name: Compilar CheatMenuSA
 
 on:
   workflow_dispatch:
-    inputs:
-      repo_original:
-        description: Repo del creador
-        default: user-grinch/Cheat-Menu
-      rama_original:
-        description: Rama (vacio = la principal)
-        default: ''
-
-permissions:
-  contents: write
+  push:
+    branches: [ main ]
 
 jobs:
-  importar:
-    runs-on: ubuntu-latest
+  build:
+    runs-on: windows-2022
+    env:
+      PLUGIN_SDK_DIR: ${{ github.workspace }}/plugin-sdk
+      # >>> CAMBIA AQUI EL NOMBRE <<<
+      MENU_NAME: Mi Menu      # titulo que se ve en el juego
+      FOLDER_NAME: MiMenu     # nombre del .asi y de la carpeta de datos (sin espacios)
+
     steps:
-      - name: Descargar mi repo
+      - name: Descargar mi codigo
         uses: actions/checkout@v4
         with:
-          path: mio
+          path: cm
 
-      - name: Descargar codigo del creador con todos sus submodulos
+      - name: Descargar Plugin SDK
         uses: actions/checkout@v4
         with:
-          repository: ${{ inputs.repo_original }}
-          ref: ${{ inputs.rama_original }}
-          submodules: recursive
-          path: fuente
+          repository: DK22Pac/plugin-sdk
+          path: plugin-sdk
+          fetch-depth: 0
 
-      - name: Quitar los punteros (submodulos) de mi repo
-        shell: bash
-        working-directory: mio
+      - name: Usar la version del Plugin SDK de enero 2023
+        shell: pwsh
         run: |
-          git ls-files -s | grep '^160000' | cut -f2 | while read -r p; do
-            echo "Quitando puntero: $p"
-            git rm -f --cached "$p"
-            rm -rf "$p"
-          done || true
-          git rm -f --ignore-unmatch .gitmodules
+          $sha = git -C plugin-sdk rev-list -n 1 --before="2023-01-09" HEAD
+          Write-Host "Plugin SDK commit: $sha"
+          git -C plugin-sdk checkout $sha
 
-      - name: Copiar el codigo como archivos normales
-        shell: bash
-        run: |
-          rsync -a --ignore-existing \
-            --exclude='.git' --exclude='.gitmodules' --exclude='.github' \
-            fuente/ mio/
+      - name: Preparar MSBuild
+        uses: microsoft/setup-msbuild@v2
 
-      - name: Subir todo a mi repo
-        shell: bash
-        working-directory: mio
+      - name: Compilar Plugin SDK (SA)
+        shell: pwsh
         run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "No hay nada que subir"
-            exit 0
-          fi
-          git commit -m "Importar codigo fuente real"
-          git push
+          $proj = Get-ChildItem plugin-sdk -Recurse -File -Filter plugin_sa.vcxproj | Select-Object -First 1
+          if (-not $proj) {
+            Write-Host "No hay proyecto listo, lo genero con premake"
+            $pm = Get-ChildItem plugin-sdk/tools -Recurse -Filter premake5.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pm) { $pmPath = $pm.FullName } else { $pmPath = (Resolve-Path cm/tools/premake5.exe).Path }
+            Write-Host "Usando premake: $pmPath"
+            Push-Location plugin-sdk
+            & $pmPath vs2022 --file=tools/premake/premake5.lua
+            if ($LASTEXITCODE -ne 0) { throw "premake del Plugin SDK fallo" }
+            Pop-Location
+            $proj = Get-ChildItem plugin-sdk -Recurse -File -Filter plugin_sa.vcxproj | Select-Object -First 1
+          }
+          if (-not $proj) { throw "No encontre plugin_sa.vcxproj" }
+          Write-Host "Proyecto: $($proj.FullName)"
+          $txt = Get-Content $proj.FullName -Raw
+          $txt = $txt -replace 'MultiThreadedDLL','MultiThreaded' -replace 'MultiThreadedDebugDLL','MultiThreadedDebug'
+          Set-Content $proj.FullName $txt
+          msbuild $proj.FullName /p:Configuration=Release /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 /m
+          if ($LASTEXITCODE -ne 0) { throw "msbuild del Plugin SDK fallo" }
+          Get-ChildItem plugin-sdk/output/lib
+          if (-not (Test-Path plugin-sdk/output/lib/plugin.lib) -and (Test-Path plugin-sdk/output/lib/plugin_sa.lib)) {
+            Copy-Item plugin-sdk/output/lib/plugin_sa.lib plugin-sdk/output/lib/plugin.lib
+          }
+
+      - name: Personalizar (sin Discord, sin creditos, solo espanol, nombre nuevo)
+        shell: pwsh
+        run: |
+          python cm/tools/customize.py cm
+          if ($LASTEXITCODE -ne 0) { throw "customize.py fallo, mira el log" }
+
+      - name: Embeber recursos dentro del .asi
+        shell: pwsh
+        run: |
+          python cm/tools/gen_embedded.py cm
+          if ($LASTEXITCODE -ne 0) { throw "gen_embedded.py fallo" }
+
+      - name: Generar proyecto de Visual Studio
+        shell: pwsh
+        working-directory: cm/tools
+        run: ./premake5.exe vs2022
+
+      - name: Compilar CheatMenuSA
+        shell: pwsh
+        working-directory: cm/build
+        run: msbuild CheatMenu.sln /property:Configuration=Release /property:Platform=Win32 /t:CheatMenuSA /m
+
+      - name: Renombrar el .asi
+        shell: pwsh
+        run: Copy-Item cm/build/bin/CheatMenuSA.asi "cm/build/bin/$env:FOLDER_NAME.asi"
+
+      - name: Guardar el .asi
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FOLDER_NAME }}-asi
+          path: cm/build/bin/${{ env.FOLDER_NAME }}.asi
