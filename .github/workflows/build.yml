@@ -62,6 +62,47 @@ jobs:
           Set-Content $p $n -NoNewline
           Write-Host "log.h parcheado"
 
+      - name: Quitar Discord y actualizaciones
+        shell: pwsh
+        run: |
+          $rpc = @(
+            '#include "pch.h"',
+            '#include "rpc.h"',
+            'void RPC::Init() {}',
+            'void RPC::Process() {}',
+            'void RPC::Shutdown() {}'
+          ) -join "`n"
+          Set-Content "cm/src/utils/rpc.cpp" $rpc
+
+          $upd = @(
+            '#include "pch.h"',
+            '#include "updater.h"',
+            'bool Updater::IsUpdateAvailable() { return false; }',
+            'void Updater::ResetUpdaterState() {}',
+            'std::string Updater::GetUpdateVersion() { return std::string(); }',
+            'void Updater::CheckUpdate() {}',
+            'void Updater::Process() {}'
+          ) -join "`n"
+          Set-Content "cm/src/utils/updater.cpp" $upd
+
+          $opt = [System.Text.RegularExpressions.RegexOptions]::Singleline
+          function Quitar($file, $pattern) {
+            $t = Get-Content $file -Raw
+            $n = [regex]::Replace($t, $pattern, '', $opt)
+            if ($n -eq $t) { throw "No encontre el patron en $file : $pattern" }
+            Set-Content $file $n -NoNewline
+            Write-Host "Parcheado $file"
+          }
+
+          $menu = "cm/src/pages/menu.cpp"
+          Quitar $menu 'if \(ImGui::Checkbox\(TEXT\("Menu\.DiscordRPC"\), &m_bDiscordRPC\)\)\s*\{.*?gConfig\.Set\("Menu\.DiscordRPC", m_bDiscordRPC\);\s*\}'
+          Quitar $menu 'if \(ImGui::Checkbox\(TEXT\("Menu\.AutoCheckUpdate"\), &m_bAutoCheckUpdate\)\)\s*\{.*?gConfig\.Set\("Menu\.AutoCheckUpdate", m_bAutoCheckUpdate\);\s*\}'
+          Quitar $menu 'if \(ImGui::Button\(TEXT\("Menu\.CheckUpdate"\).*?OPEN_LINK\(DISCORD_INVITE\);\s*\}'
+
+          foreach ($pg in @("welcome.cpp", "anniversary.cpp", "update.cpp")) {
+            Quitar "cm/src/pages/$pg" 'if \(ImGui::Button\(TEXT\("Menu\.DiscordServer"\).*?OPEN_LINK\(DISCORD_INVITE\);\s*\}\s*ImGui::SameLine\(\);'
+          }
+
       - name: Preparar MSBuild
         uses: microsoft/setup-msbuild@v2
 
