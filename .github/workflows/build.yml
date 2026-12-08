@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: windows-2022
+    permissions:
+      contents: write
     env:
       PLUGIN_SDK_DIR: ${{ github.workspace }}/plugin-sdk
 
@@ -995,6 +997,29 @@ jobs:
             Write-Host "::warning::No encontre gConfig; el arreglo de teclas queda pendiente"
           }
           Set-Content "cm/src/custom/estilos_sa.cpp" $cpp
+
+      - name: Publicar codigo completo
+        shell: pwsh
+        run: |
+          Get-ChildItem cm/resource -Recurse -File -Filter *.toml |
+            Where-Object { $_.Directory.Name -eq 'locale' } |
+            ForEach-Object {
+              $t = Get-Content $_.FullName -Raw
+              $t = [regex]::Replace($t, '(?i)(?<![A-Za-z])cheat[ \-]?menu(?![A-Za-z])', 'menu')
+              Set-Content $_.FullName $t -NoNewline
+            }
+          New-Item -ItemType Directory -Force export | Out-Null
+          robocopy cm export /E /XD .git build .github /NFL /NDL /NJH /NJS | Out-Null
+          $global:LASTEXITCODE = 0
+          git config --global user.name "github-actions"
+          git config --global user.email "github-actions@users.noreply.github.com"
+          Push-Location export
+          git init -b fuente-completa
+          git add -A
+          git commit -m "Codigo completo"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push -f origin fuente-completa
+          Pop-Location
 
       - name: Juntar el codigo para revisar lo que falta
         shell: pwsh
