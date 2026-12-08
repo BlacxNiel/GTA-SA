@@ -30,9 +30,14 @@ jobs:
           repository: DK22Pac/plugin-sdk
           path: plugin-sdk
 
-      - name: Aplicar mis cambios sobre el codigo original
+           - name: Aplicar mis cambios sobre el codigo original
         shell: pwsh
-        run: Copy-Item -Path mine/src/* -Destination cm/src -Recurse -Force
+        run: |
+          $f = Get-ChildItem mine -Recurse -File -Include player.cpp,player.h,customskins_sa.cpp,customskins_sa.h
+          $f | ForEach-Object { Write-Host "Encontrado: $($_.FullName)" }
+          if ($f.Count -ne 4) { throw "Se esperaban 4 archivos y encontre $($f.Count)" }
+          $f | Where-Object { $_.Name -like "player.*" } | Copy-Item -Destination cm/src/pages -Force
+          $f | Where-Object { $_.Name -like "customskins_sa.*" } | Copy-Item -Destination cm/src/custom -Force
 
       - name: Preparar MSBuild
         uses: microsoft/setup-msbuild@v2
